@@ -25,18 +25,8 @@ jobs:
       - name: Setup Android SDK
         uses: android-actions/setup-android@v3
 
-      - name: Grant execute permission for gradlew
-        run: chmod +x gradlew
-
-      - name: Cache Gradle
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
-          restore-keys: |
-            ${{ runner.os }}-gradle-
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
 
       - name: Extract version from tag
         id: ver
@@ -47,7 +37,13 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Build release APK
-        run: ./gradlew assembleRelease --stacktrace
+        run: |
+          if [ -f gradlew ]; then
+            chmod +x gradlew
+            ./gradlew assembleRelease --stacktrace
+          else
+            gradle assembleRelease --stacktrace
+          fi
 
       - name: Rename APK
         run: |
@@ -55,7 +51,6 @@ jobs:
           SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
           cp "$SRC" "dist/DayiUpdater-${{ steps.ver.outputs.version }}.apk"
           cp "$SRC" "dist/DayiUpdater.apk"
-          # SHA256
           (cd dist && sha256sum DayiUpdater-*.apk DayiUpdater.apk > SHA256SUMS.txt)
           ls -la dist/
 
