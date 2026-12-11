@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dayı Updater</string>
+    <string name="check_updates">Sürümleri Kontrol Et</string>
+    <string name="download_install">İndir &amp; Kur</string>
+    <string name="update">Güncelle</string>
+    <string name="installed">Kurulu: %1$s</string>
+    <string name="not_installed">Kurulu değil</string>
+    <string name="latest">Güncel: %1$s</string>
+    <string name="up_to_date">Zaten güncel</string>
+    <string name="checking">Kontrol ediliyor…</string>
+    <string name="downloading">İndiriliyor… %1$d%%</string>
+    <string name="installing">Kurulum başlatılıyor…</string>
+    <string name="error">Hata: %1$s</string>
+    <string name="permission_needed">APK kurmak için izin gerekli</string>
+    <string name="radyo_title">Dayı Radyo</string>
+    <string name="player_title">Dayı Player</string>
+    <string name="update_both">İkisini de güncelle</string>
+    <string name="bg_check">Arka planda otomatik kontrol (günde 1)</string>
+    <string name="bg_check_on">Arka plan kontrolü açıldı</string>
+    <string name="bg_check_off">Arka plan kontrolü kapatıldı</string>
+    <string name="notif_channel">Güncelleme bildirimleri</string>
+    <string name="notif_title">Güncelleme mevcut</string>
+    <string name="notif_body">%1$s için yeni sürüm var</string>
+    <string name="updating_both">Sırayla güncelleniyor…</string>
+</resources>
