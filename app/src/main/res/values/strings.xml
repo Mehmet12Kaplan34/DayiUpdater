@@ -23,4 +23,5 @@
     <string name="notif_title">Güncelleme mevcut</string>
     <string name="notif_body">%1$s için yeni sürüm var</string>
     <string name="updating_both">Sırayla güncelleniyor…</string>
+    <string name="release_notes">Sürüm notları</string>
 </resources>
