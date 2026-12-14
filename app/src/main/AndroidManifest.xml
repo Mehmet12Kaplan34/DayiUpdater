@@ -8,6 +8,15 @@
     <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
 
+    <!-- Android 11+: kurulu paketleri görebilmek için açıkça bildirilmeli -->
+    <queries>
+        <package android:name="tr.radyo.player" />
+        <package android:name="app.dayiplayer" />
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+        </intent>
+    </queries>
+
     <application
         android:name=".UpdaterApp"
         android:allowBackup="true"
