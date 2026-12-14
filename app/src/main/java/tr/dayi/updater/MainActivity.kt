@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.view.View
+import android.widget.TextView
 import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
@@ -79,15 +80,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         requestNotificationPermission()
-
-        // Açılışta önce kurulu sürümleri göster, sonra GitHub kontrolü
         refreshInstalledAndButtons()
         checkUpdates()
     }
 
     override fun onResume() {
         super.onResume()
-        // Kurulum ekranından dönünce kurulu durumu + butonları yenile
         refreshInstalledAndButtons()
     }
 
@@ -101,7 +99,6 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    /** Kurulu paketleri okur ve bilinen release bilgisiyle butonları günceller. */
     private fun refreshInstalledAndButtons() {
         val radyoInstalled = ReleaseHelper.getInstalledVersion(this, ReleaseHelper.apps[0].packageName)
         binding.radyoInstalled.text =
@@ -116,13 +113,15 @@ class MainActivity : AppCompatActivity() {
         radyoRelease?.let { release ->
             applyCardState(
                 ReleaseHelper.apps[0], release, radyoInstalled,
-                binding.radyoLatest, binding.radyoStatus, binding.radyoButton, binding.radyoProgress
+                binding.radyoLatest, binding.radyoStatus, binding.radyoButton,
+                binding.radyoProgress, binding.radyoNotes
             )
         }
         playerRelease?.let { release ->
             applyCardState(
                 ReleaseHelper.apps[1], release, playerInstalled,
-                binding.playerLatest, binding.playerStatus, binding.playerButton, binding.playerProgress
+                binding.playerLatest, binding.playerStatus, binding.playerButton,
+                binding.playerProgress, binding.playerNotes
             )
         }
 
@@ -159,7 +158,8 @@ class MainActivity : AppCompatActivity() {
                                 else getString(R.string.not_installed)
                             applyCardState(
                                 app, release, installed,
-                                binding.radyoLatest, binding.radyoStatus, binding.radyoButton, binding.radyoProgress
+                                binding.radyoLatest, binding.radyoStatus, binding.radyoButton,
+                                binding.radyoProgress, binding.radyoNotes
                             )
                         }
                         "app.dayiplayer" -> {
@@ -170,7 +170,8 @@ class MainActivity : AppCompatActivity() {
                                 else getString(R.string.not_installed)
                             applyCardState(
                                 app, release, installed,
-                                binding.playerLatest, binding.playerStatus, binding.playerButton, binding.playerProgress
+                                binding.playerLatest, binding.playerStatus, binding.playerButton,
+                                binding.playerProgress, binding.playerNotes
                             )
                         }
                     }
@@ -193,13 +194,21 @@ class MainActivity : AppCompatActivity() {
         app: ReleaseHelper.AppInfo,
         release: ReleaseHelper.ReleaseInfo,
         installed: String?,
-        latestView: android.widget.TextView,
-        statusView: android.widget.TextView,
+        latestView: TextView,
+        statusView: TextView,
         button: MaterialButton,
-        progress: LinearProgressIndicator
+        progress: LinearProgressIndicator,
+        notesView: TextView
     ) {
         latestView.text = getString(R.string.latest, release.versionName)
         progress.visibility = View.GONE
+
+        if (release.notes.isNotBlank()) {
+            notesView.text = release.notes
+            notesView.visibility = View.VISIBLE
+        } else {
+            notesView.visibility = View.GONE
+        }
 
         if (ReleaseHelper.needsUpdate(this, app, release)) {
             statusView.text = ""
@@ -250,7 +259,7 @@ class MainActivity : AppCompatActivity() {
         app: ReleaseHelper.AppInfo,
         release: ReleaseHelper.ReleaseInfo,
         progress: LinearProgressIndicator,
-        status: android.widget.TextView,
+        status: TextView,
         button: MaterialButton
     ) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
@@ -288,7 +297,7 @@ class MainActivity : AppCompatActivity() {
     private fun downloadApk(
         release: ReleaseHelper.ReleaseInfo,
         progress: LinearProgressIndicator,
-        status: android.widget.TextView
+        status: TextView
     ): File {
         val file = File(cacheDir, release.apkName)
         val request = Request.Builder()
