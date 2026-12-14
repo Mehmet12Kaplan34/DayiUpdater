@@ -36,6 +36,7 @@ class MainActivity : AppCompatActivity() {
 
     private var radyoRelease: ReleaseHelper.ReleaseInfo? = null
     private var playerRelease: ReleaseHelper.ReleaseInfo? = null
+    private var checking = false
 
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -78,12 +79,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         requestNotificationPermission()
+
+        // Açılışta önce kurulu sürümleri göster, sonra GitHub kontrolü
+        refreshInstalledAndButtons()
         checkUpdates()
     }
 
     override fun onResume() {
         super.onResume()
-        refreshInstalled()
+        // Kurulum ekranından dönünce kurulu durumu + butonları yenile
+        refreshInstalledAndButtons()
     }
 
     private fun requestNotificationPermission() {
@@ -96,16 +101,41 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun refreshInstalled() {
-        val radyo = ReleaseHelper.getInstalledVersion(this, ReleaseHelper.apps[0].packageName)
+    /** Kurulu paketleri okur ve bilinen release bilgisiyle butonları günceller. */
+    private fun refreshInstalledAndButtons() {
+        val radyoInstalled = ReleaseHelper.getInstalledVersion(this, ReleaseHelper.apps[0].packageName)
         binding.radyoInstalled.text =
-            if (radyo != null) getString(R.string.installed, radyo) else getString(R.string.not_installed)
-        val player = ReleaseHelper.getInstalledVersion(this, ReleaseHelper.apps[1].packageName)
+            if (radyoInstalled != null) getString(R.string.installed, radyoInstalled)
+            else getString(R.string.not_installed)
+
+        val playerInstalled = ReleaseHelper.getInstalledVersion(this, ReleaseHelper.apps[1].packageName)
         binding.playerInstalled.text =
-            if (player != null) getString(R.string.installed, player) else getString(R.string.not_installed)
+            if (playerInstalled != null) getString(R.string.installed, playerInstalled)
+            else getString(R.string.not_installed)
+
+        radyoRelease?.let { release ->
+            applyCardState(
+                ReleaseHelper.apps[0], release, radyoInstalled,
+                binding.radyoLatest, binding.radyoStatus, binding.radyoButton, binding.radyoProgress
+            )
+        }
+        playerRelease?.let { release ->
+            applyCardState(
+                ReleaseHelper.apps[1], release, playerInstalled,
+                binding.playerLatest, binding.playerStatus, binding.playerButton, binding.playerProgress
+            )
+        }
+
+        val anyNeeds = listOfNotNull(radyoRelease, playerRelease).any { rel ->
+            val app = if (rel == radyoRelease) ReleaseHelper.apps[0] else ReleaseHelper.apps[1]
+            ReleaseHelper.needsUpdate(this, app, rel)
+        }
+        binding.updateBothButton.isEnabled = anyNeeds && !checking
     }
 
     private fun checkUpdates() {
+        if (checking) return
+        checking = true
         binding.checkButton.isEnabled = false
         binding.globalStatus.text = getString(R.string.checking)
         binding.radyoStatus.text = ""
@@ -123,11 +153,25 @@ class MainActivity : AppCompatActivity() {
                     when (app.packageName) {
                         "tr.radyo.player" -> {
                             radyoRelease = release
-                            updateCard(app, release, binding.radyoInstalled, binding.radyoLatest, binding.radyoStatus, binding.radyoButton, binding.radyoProgress)
+                            val installed = ReleaseHelper.getInstalledVersion(this@MainActivity, app.packageName)
+                            binding.radyoInstalled.text =
+                                if (installed != null) getString(R.string.installed, installed)
+                                else getString(R.string.not_installed)
+                            applyCardState(
+                                app, release, installed,
+                                binding.radyoLatest, binding.radyoStatus, binding.radyoButton, binding.radyoProgress
+                            )
                         }
                         "app.dayiplayer" -> {
                             playerRelease = release
-                            updateCard(app, release, binding.playerInstalled, binding.playerLatest, binding.playerStatus, binding.playerButton, binding.playerProgress)
+                            val installed = ReleaseHelper.getInstalledVersion(this@MainActivity, app.packageName)
+                            binding.playerInstalled.text =
+                                if (installed != null) getString(R.string.installed, installed)
+                                else getString(R.string.not_installed)
+                            applyCardState(
+                                app, release, installed,
+                                binding.playerLatest, binding.playerStatus, binding.playerButton, binding.playerProgress
+                            )
                         }
                     }
                 }
@@ -139,23 +183,21 @@ class MainActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 binding.globalStatus.text = getString(R.string.error, e.message ?: "?")
             } finally {
+                checking = false
                 binding.checkButton.isEnabled = true
             }
         }
     }
 
-    private fun updateCard(
+    private fun applyCardState(
         app: ReleaseHelper.AppInfo,
         release: ReleaseHelper.ReleaseInfo,
-        installedView: android.widget.TextView,
+        installed: String?,
         latestView: android.widget.TextView,
         statusView: android.widget.TextView,
         button: MaterialButton,
         progress: LinearProgressIndicator
     ) {
-        val installed = ReleaseHelper.getInstalledVersion(this, app.packageName)
-        installedView.text =
-            if (installed != null) getString(R.string.installed, installed) else getString(R.string.not_installed)
         latestView.text = getString(R.string.latest, release.versionName)
         progress.visibility = View.GONE
 
@@ -163,7 +205,8 @@ class MainActivity : AppCompatActivity() {
             statusView.text = ""
             button.isEnabled = true
             button.text =
-                if (installed == null) getString(R.string.download_install) else getString(R.string.update)
+                if (installed == null) getString(R.string.download_install)
+                else getString(R.string.update)
         } else {
             statusView.text = getString(R.string.up_to_date)
             button.isEnabled = false
