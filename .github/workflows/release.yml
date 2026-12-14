@@ -43,19 +43,21 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      - name: Build release APK
-        run: gradle assembleRelease --stacktrace
+      # Sideload için debug imza kullanılıyor; assembleDebug CI ile aynı ve stabil
+      - name: Build APK
+        run: gradle assembleDebug --stacktrace
 
       - name: Rename APK
         run: |
           mkdir -p dist
-          SRC=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          SRC=$(ls app/build/outputs/apk/debug/*.apk | head -1)
+          echo "Source APK: $SRC"
           cp "$SRC" "dist/DayiUpdater-${{ steps.ver.outputs.version }}.apk"
           cp "$SRC" "dist/DayiUpdater.apk"
           (cd dist && sha256sum DayiUpdater-*.apk DayiUpdater.apk > SHA256SUMS.txt)
           ls -la dist/
 
-      - name: Create GitHub Release
+      - name: Upload to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.ver.outputs.tag }}
@@ -65,9 +67,13 @@ jobs:
 
             Dayı Radyo ve Dayı Player için tek tıkla indir / güncelle.
 
+            ### Bu sürüm
+            - Açılışta otomatik kurulum / güncelleme kontrolü
+            - Android 11+ paket görünürlüğü düzeltmesi (kurulu uygulamaları görür)
+
             ### APK
-            - `DayiUpdater-${{ steps.ver.outputs.version }}.apk` — bu sürüm
-            - `DayiUpdater.apk` — aynı dosya (sabit isim)
+            - `DayiUpdater-${{ steps.ver.outputs.version }}.apk`
+            - `DayiUpdater.apk`
 
             ### Not
             İlk kurulumda **Bilinmeyen uygulamalardan yükle** izni gerekir.
@@ -77,5 +83,6 @@ jobs:
             dist/SHA256SUMS.txt
           draft: false
           prerelease: false
+          make_latest: true
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
