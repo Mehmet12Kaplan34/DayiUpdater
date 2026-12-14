@@ -17,6 +17,7 @@ import androidx.lifecycle.lifecycleScope
 import com.google.android.material.button.MaterialButton
 import com.google.android.material.progressindicator.LinearProgressIndicator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -30,7 +31,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private val client = OkHttpClient.Builder()
         .connectTimeout(30, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
+        .readTimeout(120, TimeUnit.SECONDS)
         .build()
 
     private var radyoRelease: ReleaseHelper.ReleaseInfo? = null
@@ -38,7 +39,7 @@ class MainActivity : AppCompatActivity() {
 
     private val notifPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { /* ignore result */ }
+    ) { /* ignore */ }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,7 +47,8 @@ class MainActivity : AppCompatActivity() {
         setContentView(binding.root)
         setSupportActionBar(binding.toolbar)
 
-        binding.checkButton.setOnClickListener { checkAll() }
+        binding.checkButton.setOnClickListener { checkUpdates() }
+        binding.updateBothButton.setOnClickListener { updateBoth() }
         binding.radyoButton.setOnClickListener {
             radyoRelease?.let {
                 downloadAndInstall(
@@ -63,28 +65,28 @@ class MainActivity : AppCompatActivity() {
                 )
             }
         }
-        binding.updateBothButton.setOnClickListener { updateBoth() }
 
         binding.bgCheckSwitch.isChecked = UpdateWorker.isEnabled(this)
-        binding.bgCheckSwitch.setOnCheckedChangeListener { _, checked ->
-            if (checked) requestNotifPermission()
-            UpdateWorker.setEnabled(this, checked)
+        binding.bgCheckSwitch.setOnCheckedChangeListener { _, isChecked ->
+            UpdateWorker.setEnabled(this, isChecked)
+            if (isChecked) requestNotificationPermission()
             Toast.makeText(
                 this,
-                if (checked) R.string.bg_check_on else R.string.bg_check_off,
+                if (isChecked) R.string.bg_check_on else R.string.bg_check_off,
                 Toast.LENGTH_SHORT
             ).show()
         }
 
-        checkAll()
+        requestNotificationPermission()
+        checkUpdates()
     }
 
     override fun onResume() {
         super.onResume()
-        refreshInstalledVersions()
+        refreshInstalled()
     }
 
-    private fun requestNotifPermission() {
+    private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED
@@ -94,31 +96,45 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun refreshInstalledVersions() {
-        val radyoInstalled = ReleaseHelper.getInstalledVersion(this, ReleaseHelper.apps[0].packageName)
-        binding.radyoInstalled.text = if (radyoInstalled != null)
-            getString(R.string.installed, radyoInstalled) else getString(R.string.not_installed)
-
-        val playerInstalled = ReleaseHelper.getInstalledVersion(this, ReleaseHelper.apps[1].packageName)
-        binding.playerInstalled.text = if (playerInstalled != null)
-            getString(R.string.installed, playerInstalled) else getString(R.string.not_installed)
+    private fun refreshInstalled() {
+        val radyo = ReleaseHelper.getInstalledVersion(this, ReleaseHelper.apps[0].packageName)
+        binding.radyoInstalled.text =
+            if (radyo != null) getString(R.string.installed, radyo) else getString(R.string.not_installed)
+        val player = ReleaseHelper.getInstalledVersion(this, ReleaseHelper.apps[1].packageName)
+        binding.playerInstalled.text =
+            if (player != null) getString(R.string.installed, player) else getString(R.string.not_installed)
     }
 
-    private fun checkAll() {
+    private fun checkUpdates() {
         binding.checkButton.isEnabled = false
         binding.globalStatus.text = getString(R.string.checking)
+        binding.radyoStatus.text = ""
+        binding.playerStatus.text = ""
+
         lifecycleScope.launch {
             try {
-                withContext(Dispatchers.IO) {
-                    radyoRelease = ReleaseHelper.fetchLatestRelease(ReleaseHelper.apps[0])
-                    playerRelease = ReleaseHelper.fetchLatestRelease(ReleaseHelper.apps[1])
+                val results = withContext(Dispatchers.IO) {
+                    listOf(
+                        ReleaseHelper.apps[0] to ReleaseHelper.fetchLatestRelease(ReleaseHelper.apps[0]),
+                        ReleaseHelper.apps[1] to ReleaseHelper.fetchLatestRelease(ReleaseHelper.apps[1])
+                    )
                 }
-                updateUiForApp(0, radyoRelease!!, binding.radyoLatest, binding.radyoStatus, binding.radyoButton, binding.radyoProgress)
-                updateUiForApp(1, playerRelease!!, binding.playerLatest, binding.playerStatus, binding.playerButton, binding.playerProgress)
-                val needsAny = listOf(radyoRelease, playerRelease).any { rel ->
-                    rel != null && ReleaseHelper.needsUpdate(this@MainActivity, ReleaseHelper.apps[listOf(radyoRelease, playerRelease).indexOf(rel)], rel)
+                results.forEach { (app, release) ->
+                    when (app.packageName) {
+                        "tr.radyo.player" -> {
+                            radyoRelease = release
+                            updateCard(app, release, binding.radyoInstalled, binding.radyoLatest, binding.radyoStatus, binding.radyoButton, binding.radyoProgress)
+                        }
+                        "app.dayiplayer" -> {
+                            playerRelease = release
+                            updateCard(app, release, binding.playerInstalled, binding.playerLatest, binding.playerStatus, binding.playerButton, binding.playerProgress)
+                        }
+                    }
                 }
-                binding.updateBothButton.isEnabled = needsAny
+                val anyNeeds = results.any { (app, rel) ->
+                    ReleaseHelper.needsUpdate(this@MainActivity, app, rel)
+                }
+                binding.updateBothButton.isEnabled = anyNeeds
                 binding.globalStatus.text = ""
             } catch (e: Exception) {
                 binding.globalStatus.text = getString(R.string.error, e.message ?: "?")
@@ -128,48 +144,62 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun updateUiForApp(
-        index: Int,
+    private fun updateCard(
+        app: ReleaseHelper.AppInfo,
         release: ReleaseHelper.ReleaseInfo,
+        installedView: android.widget.TextView,
         latestView: android.widget.TextView,
         statusView: android.widget.TextView,
         button: MaterialButton,
         progress: LinearProgressIndicator
     ) {
+        val installed = ReleaseHelper.getInstalledVersion(this, app.packageName)
+        installedView.text =
+            if (installed != null) getString(R.string.installed, installed) else getString(R.string.not_installed)
         latestView.text = getString(R.string.latest, release.versionName)
-        val needs = ReleaseHelper.needsUpdate(this, ReleaseHelper.apps[index], release)
-        if (needs) {
+        progress.visibility = View.GONE
+
+        if (ReleaseHelper.needsUpdate(this, app, release)) {
             statusView.text = ""
             button.isEnabled = true
-            button.text = if (ReleaseHelper.getInstalledVersion(this, ReleaseHelper.apps[index].packageName) == null)
-                getString(R.string.download_install) else getString(R.string.update)
+            button.text =
+                if (installed == null) getString(R.string.download_install) else getString(R.string.update)
         } else {
             statusView.text = getString(R.string.up_to_date)
             button.isEnabled = false
             button.text = getString(R.string.download_install)
         }
-        progress.visibility = View.GONE
-        progress.progress = 0
     }
 
     private fun updateBoth() {
         val queue = mutableListOf<Pair<ReleaseHelper.AppInfo, ReleaseHelper.ReleaseInfo>>()
-        radyoRelease?.let { if (ReleaseHelper.needsUpdate(this, ReleaseHelper.apps[0], it)) queue.add(ReleaseHelper.apps[0] to it) }
-        playerRelease?.let { if (ReleaseHelper.needsUpdate(this, ReleaseHelper.apps[1], it)) queue.add(ReleaseHelper.apps[1] to it) }
+        radyoRelease?.let { r ->
+            if (ReleaseHelper.needsUpdate(this, ReleaseHelper.apps[0], r))
+                queue.add(ReleaseHelper.apps[0] to r)
+        }
+        playerRelease?.let { r ->
+            if (ReleaseHelper.needsUpdate(this, ReleaseHelper.apps[1], r))
+                queue.add(ReleaseHelper.apps[1] to r)
+        }
         if (queue.isEmpty()) return
+
         binding.updateBothButton.isEnabled = false
         binding.globalStatus.text = getString(R.string.updating_both)
+
         lifecycleScope.launch {
             for ((app, release) in queue) {
                 val (progress, status, button) = when (app.packageName) {
-                    ReleaseHelper.apps[0].packageName -> Triple(binding.radyoProgress, binding.radyoStatus, binding.radyoButton)
-                    else -> Triple(binding.playerProgress, binding.playerStatus, binding.playerButton)
+                    "tr.radyo.player" ->
+                        Triple(binding.radyoProgress, binding.radyoStatus, binding.radyoButton)
+                    else ->
+                        Triple(binding.playerProgress, binding.playerStatus, binding.playerButton)
                 }
-                downloadAndInstall(app, release, progress, status, button, waitForInstall = true)
+                downloadAndInstall(app, release, progress, status, button)
+                delay(2500)
             }
             binding.globalStatus.text = ""
             binding.updateBothButton.isEnabled = true
-            checkAll()
+            checkUpdates()
         }
     }
 
@@ -178,13 +208,18 @@ class MainActivity : AppCompatActivity() {
         release: ReleaseHelper.ReleaseInfo,
         progress: LinearProgressIndicator,
         status: android.widget.TextView,
-        button: MaterialButton,
-        waitForInstall: Boolean = false
+        button: MaterialButton
     ) {
-        if (!canInstallPackages()) {
-            requestInstallPermission()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+            Toast.makeText(this, R.string.permission_needed, Toast.LENGTH_LONG).show()
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
+                    data = Uri.parse("package:$packageName")
+                }
+            )
             return
         }
+
         button.isEnabled = false
         progress.visibility = View.VISIBLE
         progress.isIndeterminate = false
@@ -193,20 +228,12 @@ class MainActivity : AppCompatActivity() {
 
         lifecycleScope.launch {
             try {
-                val apkFile = withContext(Dispatchers.IO) {
-                    downloadApk(release.downloadUrl, release.apkName) { pct ->
-                        runOnUiThread {
-                            progress.progress = pct
-                            status.text = getString(R.string.downloading, pct)
-                        }
-                    }
+                val file = withContext(Dispatchers.IO) {
+                    downloadApk(release, progress, status)
                 }
                 status.text = getString(R.string.installing)
                 progress.visibility = View.GONE
-                installApk(apkFile)
-                if (waitForInstall) {
-                    kotlinx.coroutines.delay(3000)
-                }
+                installApk(file)
             } catch (e: Exception) {
                 status.text = getString(R.string.error, e.message ?: "?")
                 progress.visibility = View.GONE
@@ -215,50 +242,46 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    private fun downloadApk(url: String, name: String, onProgress: (Int) -> Unit): File {
-        val request = Request.Builder().url(url).header("User-Agent", "DayiUpdater/1.0").build()
+    private fun downloadApk(
+        release: ReleaseHelper.ReleaseInfo,
+        progress: LinearProgressIndicator,
+        status: android.widget.TextView
+    ): File {
+        val file = File(cacheDir, release.apkName)
+        val request = Request.Builder()
+            .url(release.downloadUrl)
+            .header("User-Agent", "DayiUpdater/1.0")
+            .build()
+
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw Exception("HTTP ${response.code}")
-            val body = response.body ?: throw Exception("Boş yanıt")
-            val total = body.contentLength()
-            val file = File(cacheDir, name)
-            file.outputStream().use { out ->
-                body.byteStream().use { input ->
-                    val buf = ByteArray(8192)
-                    var read: Int
+            if (!response.isSuccessful) throw Exception("İndirme hatası ${response.code}")
+            val body = response.body ?: throw Exception("Boş gövde")
+            val total = body.contentLength().takeIf { it > 0 } ?: release.size
+
+            body.byteStream().use { input ->
+                file.outputStream().use { output ->
+                    val buffer = ByteArray(8192)
                     var downloaded = 0L
-                    while (input.read(buf).also { read = it } != -1) {
-                        out.write(buf, 0, read)
+                    var read: Int
+                    while (input.read(buffer).also { read = it } != -1) {
+                        output.write(buffer, 0, read)
                         downloaded += read
-                        if (total > 0) onProgress(((downloaded * 100) / total).toInt())
+                        if (total > 0) {
+                            val pct = ((downloaded * 100) / total).toInt()
+                            runOnUiThread {
+                                progress.progress = pct
+                                status.text = getString(R.string.downloading, pct)
+                            }
+                        }
                     }
                 }
             }
-            return file
         }
-    }
-
-    private fun canInstallPackages(): Boolean {
-        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            packageManager.canRequestPackageInstalls()
-        } else true
-    }
-
-    private fun requestInstallPermission() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Toast.makeText(this, R.string.permission_needed, Toast.LENGTH_LONG).show()
-            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES).apply {
-                data = Uri.parse("package:$packageName")
-            })
-        }
+        return file
     }
 
     private fun installApk(file: File) {
-        val uri = FileProvider.getUriForFile(
-            this,
-            "${packageName}.fileprovider",
-            file
-        )
+        val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
         val intent = Intent(Intent.ACTION_VIEW).apply {
             setDataAndType(uri, "application/vnd.android.package-archive")
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
