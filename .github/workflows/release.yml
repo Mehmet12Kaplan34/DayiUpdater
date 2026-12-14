@@ -43,7 +43,6 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
-      # Sideload için debug imza kullanılıyor; assembleDebug CI ile aynı ve stabil
       - name: Build APK
         run: gradle assembleDebug --stacktrace
 
@@ -65,18 +64,29 @@ jobs:
           body: |
             ## Dayı Updater ${{ steps.ver.outputs.version }}
 
-            Dayı Radyo ve Dayı Player için tek tıkla indir / güncelle.
+            Dayı Radyo ve Dayı Player için tek tıkla indir / güncelle uygulaması.
 
-            ### Bu sürüm
-            - Açılışta otomatik kurulum / güncelleme kontrolü
-            - Android 11+ paket görünürlüğü düzeltmesi (kurulu uygulamaları görür)
+            ### Bu sürümde
+            - Açılışta otomatik kurulum ve sürüm kontrolü
+            - Android 11+ paket görünürlüğü (kurulu uygulamaları görür)
+            - Uygulama adlarının yanında simgeler (Radyo / Player)
+            - GitHub sürüm notlarını kartlarda gösterir
+            - Dayı yeşil temalı uygulama ikonu
 
             ### APK
-            - `DayiUpdater-${{ steps.ver.outputs.version }}.apk`
-            - `DayiUpdater.apk`
+            | Dosya | Açıklama |
+            |-------|----------|
+            | `DayiUpdater-${{ steps.ver.outputs.version }}.apk` | Bu sürüm |
+            | `DayiUpdater.apk` | Sabit isim (kolay link) |
 
-            ### Not
-            İlk kurulumda **Bilinmeyen uygulamalardan yükle** izni gerekir.
+            ### Kurulum
+            1. APK dosyasını indir
+            2. İlk kurulumda **Bilinmeyen uygulamalardan yükle** iznini aç
+            3. Uygulamayı aç — kurulu Dayı Radyo / Dayı Player sürümleri otomatik kontrol edilir
+
+            ### Kaynaklar
+            - Dayı Radyo: [ozdek/radyo-turk](https://github.com/ozdek/radyo-turk)
+            - Dayı Player: [ozdek/dayi-player](https://github.com/ozdek/dayi-player)
           files: |
             dist/DayiUpdater-${{ steps.ver.outputs.version }}.apk
             dist/DayiUpdater.apk
