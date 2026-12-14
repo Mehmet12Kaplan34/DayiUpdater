@@ -23,7 +23,8 @@ object ReleaseHelper {
         val versionName: String,
         val downloadUrl: String,
         val apkName: String,
-        val size: Long
+        val size: Long,
+        val notes: String = ""
     )
 
     val apps = listOf(
@@ -62,6 +63,8 @@ object ReleaseHelper {
             val json = JSONObject(body)
             val tagName = json.getString("tag_name")
             val versionName = tagName.removePrefix("v")
+            val notesRaw = json.optString("body", "").orEmpty()
+            val notes = cleanNotes(notesRaw)
             val assets = json.getJSONArray("assets")
 
             var chosenUrl: String? = null
@@ -100,8 +103,19 @@ object ReleaseHelper {
             }
 
             if (chosenUrl == null) throw Exception("${app.title}: APK bulunamadı")
-            return ReleaseInfo(tagName, versionName, chosenUrl, chosenName!!, chosenSize)
+            return ReleaseInfo(tagName, versionName, chosenUrl, chosenName!!, chosenSize, notes)
         }
+    }
+
+    /** GitHub markdown notlarını kısa düz metne çevirir. */
+    private fun cleanNotes(raw: String): String {
+        if (raw.isBlank()) return ""
+        return raw
+            .replace(Regex("[#*`>]+"), "")
+            .replace(Regex("\\r\\n|\\r|\\n"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+            .take(280)
     }
 
     fun getInstalledVersion(context: Context, packageName: String): String? {
